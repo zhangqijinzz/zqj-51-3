@@ -3,21 +3,35 @@ import type { AppState, StallItem, Product, DiscountRule, Scene, SimulationResul
 import { defaultProducts } from '@/data/products';
 import { defaultDiscountRules, defaultStallItems } from '@/data/materials';
 import { scenes } from '@/data/scenes';
+import { loadCustomScenes, saveCustomScenes } from '@/services/CustomScenesService';
 
 const STORAGE_KEY = 'stall-simulator-state';
+
+function findSceneById(allScenes: Scene[], id: string | undefined): Scene | null {
+  if (!id) return null;
+  return allScenes.find((s) => s.id === id) || null;
+}
 
 function loadPersistedState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
+    const customScenes = loadCustomScenes();
+    const allScenes = [...scenes, ...customScenes];
+    if (!raw) {
+      return {
+        customScenes,
+        selectedScene: allScenes[0] || null,
+      };
+    }
     const data = JSON.parse(raw);
     const state = data.state || data;
-    const scene = scenes.find((s) => s.id === state.selectedSceneId) || scenes[0];
+    const scene = findSceneById(allScenes, state.selectedSceneId) || allScenes[0] || null;
     return {
       stallItems: state.stallItems || defaultStallItems,
       products: state.products || defaultProducts,
       discountRules: state.discountRules || defaultDiscountRules,
       selectedScene: scene,
+      customScenes,
       simulationHours: state.simulationHours ?? 4,
     };
   } catch (e) {
@@ -59,6 +73,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   products: persisted?.products || defaultProducts,
   discountRules: persisted?.discountRules || defaultDiscountRules,
   selectedScene: persisted?.selectedScene || scenes[0],
+  customScenes: persisted?.customScenes || [],
   simulationResults: [],
   isSimulating: false,
   simulationHours: persisted?.simulationHours ?? 4,
@@ -125,6 +140,44 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   clearSimulationResults: () => set({ simulationResults: [] }),
 
+  getAllScenes: () => {
+    const state = get();
+    return [...scenes, ...state.customScenes];
+  },
+
+  addCustomScene: (scene: Scene) => {
+    const state = get();
+    const newCustomScenes = [...state.customScenes, scene];
+    saveCustomScenes(newCustomScenes);
+    set({ customScenes: newCustomScenes });
+  },
+
+  updateCustomScene: (id: string, updates: Partial<Scene>) => {
+    const state = get();
+    const newCustomScenes = state.customScenes.map((s) =>
+      s.id === id ? { ...s, ...updates } : s
+    );
+    saveCustomScenes(newCustomScenes);
+    set({ customScenes: newCustomScenes });
+    if (state.selectedScene?.id === id) {
+      const updated = newCustomScenes.find((s) => s.id === id);
+      if (updated) {
+        set({ selectedScene: updated });
+      }
+    }
+  },
+
+  deleteCustomScene: (id: string) => {
+    const state = get();
+    const newCustomScenes = state.customScenes.filter((s) => s.id !== id);
+    saveCustomScenes(newCustomScenes);
+    const allScenes = [...scenes, ...newCustomScenes];
+    const newSelected = state.selectedScene?.id === id
+      ? allScenes[0] || null
+      : state.selectedScene;
+    set({ customScenes: newCustomScenes, selectedScene: newSelected });
+  },
+
   resetAll: () => {
     localStorage.removeItem(STORAGE_KEY);
     if (saveTimeout) {
@@ -136,6 +189,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       products: defaultProducts,
       discountRules: defaultDiscountRules,
       selectedScene: scenes[0],
+      customScenes: [],
       simulationResults: [],
       isSimulating: false,
       simulationHours: 4,

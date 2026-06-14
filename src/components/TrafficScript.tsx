@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
-import { Play, Pause, RotateCcw, Clock, Users, DollarSign, Eye } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { Play, Pause, RotateCcw, Clock, Users, DollarSign, Eye, Plus, Edit2, Trash2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
-import { scenes } from '@/data/scenes';
 import { TrafficSimulation } from '@/services/TrafficSimulation';
+import SceneEditor from './SceneEditor';
 import type { Scene, SimulationResult } from '@/types';
 
 export default function TrafficScript() {
@@ -20,7 +20,11 @@ export default function TrafficScript() {
     setSimulationHours,
     setActiveTab,
     discountRules,
+    getAllScenes,
+    deleteCustomScene,
   } = useAppStore();
+
+  const allScenes = useMemo(() => getAllScenes(), [getAllScenes]);
 
   const [currentHour, setCurrentHour] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -30,6 +34,34 @@ export default function TrafficScript() {
   const timerRef = useRef<number | null>(null);
   const customerAnimRef = useRef<HTMLDivElement>(null);
   const [customers, setCustomers] = useState<{ id: number; emoji: string; x: number; delay: number }[]>([]);
+
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorMode, setEditorMode] = useState<'create' | 'edit'>('create');
+  const [editingScene, setEditingScene] = useState<Scene | null>(null);
+
+  const handleCreateScene = () => {
+    setEditingScene(null);
+    setEditorMode('create');
+    setEditorOpen(true);
+  };
+
+  const handleEditScene = (scene: Scene, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingScene(scene);
+    setEditorMode('edit');
+    setEditorOpen(true);
+  };
+
+  const handleDeleteScene = (scene: Scene, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirm(`确定要删除场景「${scene.name}」吗？`)) {
+      deleteCustomScene(scene.id);
+    }
+  };
+
+  const isCustomScene = (scene: Scene): boolean => {
+    return scene.id.startsWith('custom-');
+  };
 
   const customerEmojis = ['👩', '👨', '👧', '👦', '🧑', '👵', '👴', '👱‍♀️', '👨‍🎓', '👩‍🎓'];
 
@@ -118,25 +150,58 @@ export default function TrafficScript() {
       <div className="flex-1 p-6 overflow-y-auto">
         <div className="max-w-5xl mx-auto space-y-6">
           <div>
-            <h3 className="text-sm font-bold text-gray-800 mb-3">🎪 选择经营场景</h3>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {scenes.map((scene: Scene) => {
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold text-gray-800">🎪 选择经营场景</h3>
+              <button
+                onClick={handleCreateScene}
+                className="flex items-center gap-1 px-3 py-1.5 text-xs text-orange-600 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors font-medium"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                创建自定义场景
+              </button>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              {allScenes.map((scene: Scene) => {
                 const isSelected = selectedScene?.id === scene.id;
+                const custom = isCustomScene(scene);
                 return (
                   <div
                     key={scene.id}
                     onClick={() => setSelectedScene(scene)}
-                    className={`relative cursor-pointer rounded-xl overflow-hidden transition-all duration-300 ${
+                    className={`relative cursor-pointer rounded-xl overflow-hidden transition-all duration-300 group ${
                       isSelected
                         ? 'ring-4 ring-orange-400 scale-[1.02] shadow-xl'
                         : 'hover:scale-[1.02] hover:shadow-lg'
                     }`}
                     style={{ backgroundColor: scene.bgColor }}
                   >
+                    {custom && (
+                      <div className="absolute top-2 left-2 z-10">
+                        <span className="text-[9px] bg-orange-500 text-white px-1.5 py-0.5 rounded-full font-medium">
+                          自定义
+                        </span>
+                      </div>
+                    )}
+                    {custom && (
+                      <div className="absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={(e) => handleEditScene(scene, e)}
+                          className="w-6 h-6 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={(e) => handleDeleteScene(scene, e)}
+                          className="w-6 h-6 bg-red-500/50 backdrop-blur-sm rounded-full flex items-center justify-center text-white hover:bg-red-500/70 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                     <div className="p-5 text-white">
                       <div className="text-4xl mb-2">{scene.emoji}</div>
                       <h4 className="font-bold text-lg mb-1">{scene.name}</h4>
-                      <p className="text-xs text-white/70 mb-3 leading-relaxed">{scene.description}</p>
+                      <p className="text-xs text-white/70 mb-3 leading-relaxed line-clamp-2">{scene.description}</p>
                       <div className="flex flex-wrap gap-1">
                         {scene.preferredTags.slice(0, 3).map((tag) => (
                           <span key={tag} className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">
@@ -167,6 +232,20 @@ export default function TrafficScript() {
                   </div>
                 );
               })}
+              <div
+                onClick={handleCreateScene}
+                className="relative cursor-pointer rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 hover:border-orange-400 hover:bg-orange-50/50 transition-all duration-300 flex flex-col items-center justify-center min-h-[220px] group"
+              >
+                <div className="w-12 h-12 rounded-full bg-gray-200 group-hover:bg-orange-100 flex items-center justify-center mb-3 transition-colors">
+                  <Plus className="w-6 h-6 text-gray-400 group-hover:text-orange-500 transition-colors" />
+                </div>
+                <p className="text-sm font-medium text-gray-500 group-hover:text-orange-600 transition-colors">
+                  创建自定义场景
+                </p>
+                <p className="text-xs text-gray-400 mt-1">
+                  根据你的实际出摊环境配置
+                </p>
+              </div>
             </div>
           </div>
 
@@ -405,6 +484,13 @@ export default function TrafficScript() {
           </div>
         )}
       </div>
+
+      <SceneEditor
+        isOpen={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        mode={editorMode}
+        scene={editingScene}
+      />
     </div>
   );
 }

@@ -76,6 +76,7 @@ export interface AppState {
   products: Product[];
   discountRules: DiscountRule[];
   selectedScene: Scene | null;
+  customScenes: Scene[];
   simulationResults: SimulationResult[];
   isSimulating: boolean;
   simulationHours: number;
@@ -96,6 +97,10 @@ export interface AppState {
   setSimulating: (val: boolean) => void;
   addSimulationResult: (result: SimulationResult) => void;
   clearSimulationResults: () => void;
+  getAllScenes: () => Scene[];
+  addCustomScene: (scene: Scene) => void;
+  updateCustomScene: (id: string, updates: Partial<Scene>) => void;
+  deleteCustomScene: (id: string) => void;
   resetAll: () => void;
   saveToLocalStorage: () => void;
   loadFromLocalStorage: () => void;
